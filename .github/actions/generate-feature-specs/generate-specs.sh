@@ -36,7 +36,7 @@ else
   FEATURE_DIR="${BRANCH#feature/}"
   OUT_DIR="specification/features/${FEATURE_DIR}"
   EXPECTED="${OUT_DIR}/header.yaml"
-  PROMPT="Write the feature header spec for issue #${ISSUE_NUMBER} to ${EXPECTED}. Use the issue content in ${WORK}/issue.md."
+  PROMPT="Write the feature header spec for issue #${ISSUE_NUMBER} to ${EXPECTED}. Use the issue content in ${WORK}/issue.md. Only write that file. Do not run shell commands or validate the output."
 fi
 
 mkdir -p "$OUT_DIR"

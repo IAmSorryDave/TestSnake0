@@ -1,0 +1,28 @@
+name: Initialize Repository Branches
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write # required
+
+jobs:
+  create-branches:
+    runs-on: ubuntu-latest
+    concurrency:
+      group: initialize-branches
+      cancel-in-progress: false
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Create missing branches
+        uses: ./.github/actions/ensure-branches
+        with:
+          branches: development alpha beta candidate hotfix
+
+      - name: Verify branches
+        run: git ls-remote --heads origin

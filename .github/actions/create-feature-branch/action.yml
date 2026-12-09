@@ -1,0 +1,30 @@
+
+name: Create Feature Branch
+description: Creates feature/issue-<number>-<slug> from the base branch
+
+inputs:
+  issue-number:
+    required: true
+  issue-title:
+    required: true
+  base-branch:
+    required: false
+    default: development
+
+outputs:
+  branch:
+    description: Name of the feature branch
+    value: ${{ steps.create.outputs.branch }}
+
+runs:
+  using: composite
+  steps:
+    - id: create
+      shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        GH_TOKEN: ${{ github.token }}
+        ISSUE_NUMBER: ${{ inputs.issue-number }}
+        ISSUE_TITLE: ${{ inputs.issue-title }}
+        BASE_BRANCH: ${{ inputs.base-branch }}
+      run: bash "$ACTION_PATH/create-branch.sh"

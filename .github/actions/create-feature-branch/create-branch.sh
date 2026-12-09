@@ -1,0 +1,51 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+source "$(dirname "${BASH_SOURCE[0]}")/../lib/slugify.sh"
+
+build_branch_name() {
+  local number=$1 title=${2:-} slug
+  slug=$(slugify "$title")
+  if [[ -n $slug ]]; then
+    printf 'feature/issue-%s-%s' "$number" "$slug"
+  else
+    printf 'feature/issue-%s' "$number"
+  fi
+}
+
+main() {
+  : "${GITHUB_REPOSITORY:?GITHUB_REPOSITORY is required}"
+  : "${GH_TOKEN:?GH_TOKEN is required}"
+  : "${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
+
+  local base_branch=${BASE_BRANCH:-development}
+  local branch sha err
+
+  if [[ ! ${ISSUE_NUMBER:-} =~ ^[1-9][0-9]*$ ]]; then
+    echo "::error::Invalid ISSUE_NUMBER: ${ISSUE_NUMBER:-<unset>}" >&2
+    exit 1
+  fi
+
+  branch=$(build_branch_name "$ISSUE_NUMBER" "${ISSUE_TITLE:-}")
+
+  sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$base_branch" --jq '.object.sha')
+
+  # gh writes API errors to stderr; capture them and discard stdout
+  if err=$(gh api -X POST "repos/$GITHUB_REPOSITORY/git/refs" \
+        -f ref="refs/heads/$branch" -f sha="$sha" 2>&1 >/dev/null); then
+    echo "Created $branch from $base_branch"
+  elif grep -q 'HTTP 422.*Reference already exists' <<<"$err"; then
+    echo "::notice::Branch $branch already exists; skipping creation."
+  else
+    echo "$err" >&2
+    exit 1
+  fi
+
+  printf 'branch=%s\n' "$branch" >> "$GITHUB_OUTPUT"
+}
+
+# Run main only when executed directly, not when sourced by tests
+if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
+  main "$@"
+fi

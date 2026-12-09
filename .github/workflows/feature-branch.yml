@@ -1,0 +1,74 @@
+
+name: Create Feature Branch and Specifications from Issue
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  contents: write
+  issues: write
+  copilot-requests: write
+
+jobs:
+  create-branch:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout action definitions
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+
+      - name: Show issue context
+        uses: ./.github/actions/show-issue-context
+        with:
+          issue-number: ${{ github.event.issue.number }}
+          issue-title: ${{ github.event.issue.title }}
+          issue-body: ${{ github.event.issue.body }}
+          issue-author: ${{ github.event.issue.user.login }}
+          issue-labels: ${{ join(github.event.issue.labels.*.name, ', ') }}
+
+      - name: Create issue branch
+        id: branch
+        uses: ./.github/actions/create-feature-branch
+        with:
+          issue-number: ${{ github.event.issue.number }}
+          issue-title: ${{ github.event.issue.title }}
+          base-branch: development
+
+      - name: Switch to feature branch
+        env:
+          BRANCH: ${{ steps.branch.outputs.branch }}
+        run: |
+          git sparse-checkout disable
+          git fetch origin "$BRANCH"
+          git switch "$BRANCH"
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pre-commit hooks
+        run: |
+          pip install pre-commit
+          pre-commit install
+
+      - name: Generate specs with Copilot CLI
+        uses: ./.github/actions/generate-feature-specs
+        with:
+          issue-number: ${{ github.event.issue.number }}
+          issue-title: ${{ github.event.issue.title }}
+          issue-body: ${{ github.event.issue.body }}
+          branch: ${{ steps.branch.outputs.branch }}
+          repository: ${{ github.repository }}
+          gh-token: ${{ github.token }}
+
+      - name: Commit specs
+        uses: stefanzweifel/git-auto-commit-action@v7
+        with:
+          commit_message: "spec: add feature specs for issue #${{ github.event.issue.number }}"
+          branch: ${{ steps.branch.outputs.branch }}
+          file_pattern: specification/features/**/*.yaml
+          commit_user_name: github-actions[bot]
+          commit_user_email: github-actions[bot]@users.noreply.github.com

@@ -1,0 +1,36 @@
+
+name: Generate feature specs
+description: Runs a Copilot CLI custom agent to write header or object YAML specs.
+
+inputs:
+  issue-number:
+    required: true
+  issue-title:
+    required: true
+  issue-body:
+    required: false
+    default: ""
+  branch:
+    required: true
+  repository:
+    required: true
+  gh-token:
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install Copilot CLI
+      shell: bash
+      run: npm install -g @github/copilot
+
+    - name: Generate specs
+      shell: bash
+      env:
+        ISSUE_NUMBER: ${{ inputs.issue-number }}
+        ISSUE_TITLE: ${{ inputs.issue-title }}
+        ISSUE_BODY: ${{ inputs.issue-body }}
+        BRANCH: ${{ inputs.branch }}
+        REPO: ${{ inputs.repository }}
+        GH_TOKEN: ${{ inputs.gh-token }}
+      run: bash "$GITHUB_ACTION_PATH/generate-specs.sh"

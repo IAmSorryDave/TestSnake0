@@ -1,0 +1,16 @@
+name: Ensure branches exist
+description: Creates each named branch on origin from the current HEAD if it does not already exist.
+
+inputs:
+  branches:
+    description: Space-separated list of branch names.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Create missing branches
+      shell: bash
+      env:
+        BRANCHES: ${{ inputs.branches }}
+      run: bash "${{ github.action_path }}/ensure-branches.sh" $BRANCHES

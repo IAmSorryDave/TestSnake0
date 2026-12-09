@@ -1,0 +1,30 @@
+name: Show issue context
+description: Prints issue details to the log and job summary
+
+inputs:
+  issue-number:
+    required: true
+  issue-title:
+    required: true
+  issue-body:
+    required: false
+    default: ''
+  issue-author:
+    required: false
+    default: ''
+  issue-labels:
+    required: false
+    default: ''
+
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        ACTION_PATH: ${{ github.action_path }}
+        ISSUE_NUMBER: ${{ inputs.issue-number }}
+        ISSUE_TITLE: ${{ inputs.issue-title }}
+        ISSUE_BODY: ${{ inputs.issue-body }}
+        ISSUE_AUTHOR: ${{ inputs.issue-author }}
+        ISSUE_LABELS: ${{ inputs.issue-labels }}
+      run: bash "$ACTION_PATH/show-context.sh"

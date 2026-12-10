@@ -28,6 +28,14 @@ jobs:
           issue-author: ${{ github.event.issue.user.login }}
           issue-labels: ${{ join(github.event.issue.labels.*.name, ', ') }}
 
+      - name: Resolve parent issue and base branch
+        id: parent
+        uses: ./.github/actions/resolve-parent-branch
+        with:
+          issue-number: ${{ github.event.issue.number }}
+          repository: ${{ github.repository }}
+          gh-token: ${{ github.token }}
+
       - name: Create issue branch
         id: branch
         uses: ./.github/actions/create-feature-branch

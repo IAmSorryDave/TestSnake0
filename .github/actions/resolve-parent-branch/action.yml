@@ -1,0 +1,38 @@
+name: Resolve parent issue and base branch
+description: Finds the parent issue of a sub-issue and returns the parent's feature branch as the base. Falls back to a default base for top-level issues.
+
+inputs:
+  issue-number:
+    description: Issue number to resolve.
+    required: true
+  repository:
+    description: Repository in owner/name form.
+    required: true
+  default-base:
+    description: Base branch to use when the issue has no parent.
+    required: false
+    default: development
+  gh-token:
+    description: Token used for the GitHub API calls.
+    required: true
+
+outputs:
+  parent:
+    description: Parent issue number, or an empty string if none.
+    value: ${{ steps.resolve.outputs.parent }}
+  base:
+    description: Branch the issue branch should be created from.
+    value: ${{ steps.resolve.outputs.base }}
+
+runs:
+  using: composite
+  steps:
+    - name: Resolve parent and base
+      id: resolve
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.gh-token }}
+        REPO: ${{ inputs.repository }}
+        ISSUE_NUMBER: ${{ inputs.issue-number }}
+        DEFAULT_BASE: ${{ inputs.default-base }}
+      run: bash "${{ github.action_path }}/resolve-parent-branch.sh"

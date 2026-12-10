@@ -38,8 +38,10 @@ if [[ -n "$PARENT" ]]; then
   fi
 
   # The trailing hyphen keeps #12 from matching #120.
-  REF="$(gh api "repos/${REPO}/git/matching-refs/heads/feature/${PARENT}-" \
-    --jq '.[0].ref // empty')"
+    # Branch convention: feature/issue-<number>-<slug>
+  REF="$(gh api "repos/${REPO}/git/matching-refs/heads/feature/issue-${PARENT}" \
+    --jq "[.[] | select(.ref | test(\"^refs/heads/feature/issue-${PARENT}(-|\$)\"))] | .[0].ref // empty")"
+
 
   if [[ -z "$REF" ]]; then
     echo "::error::Parent #${PARENT} has no feature branch yet"

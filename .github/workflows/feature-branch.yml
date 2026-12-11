@@ -69,6 +69,7 @@ jobs:
           issue-title: ${{ github.event.issue.title }}
           issue-body: ${{ github.event.issue.body }}
           branch: ${{ steps.branch.outputs.branch }}
+          parent-issue: ${{ steps.parent.outputs.parent }}
           repository: ${{ github.repository }}
           gh-token: ${{ github.token }}
 

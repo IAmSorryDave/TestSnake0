@@ -12,6 +12,9 @@ inputs:
     default: ""
   branch:
     required: true
+  parent-issue:
+    required: false
+    default: ""
   repository:
     required: true
   gh-token:
@@ -31,6 +34,7 @@ runs:
         ISSUE_TITLE: ${{ inputs.issue-title }}
         ISSUE_BODY: ${{ inputs.issue-body }}
         BRANCH: ${{ inputs.branch }}
+        PARENT_ISSUE: ${{ inputs.parent-issue }}
         REPO: ${{ inputs.repository }}
         GH_TOKEN: ${{ inputs.gh-token }}
       run: bash "$GITHUB_ACTION_PATH/generate-specs.sh"

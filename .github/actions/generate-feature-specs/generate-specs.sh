@@ -16,10 +16,10 @@ WORK="${RUNNER_TEMP:?}/copilot"
 mkdir -p "$WORK"
 printf '# %s\n\n%s\n' "$ISSUE_TITLE" "$ISSUE_BODY" > "$WORK/issue.md"
 
-PARENT=""
-if CANDIDATE="$(gh api "repos/${REPO}/issues/${ISSUE_NUMBER}/parent" --jq '.number' 2>/dev/null)" \
-   && [[ "$CANDIDATE" =~ ^[0-9]+$ ]]; then
-  PARENT="$CANDIDATE"
+PARENT="${PARENT_ISSUE:-}"
+if [[ -n "$PARENT" && ! "$PARENT" =~ ^[0-9]+$ ]]; then
+  echo "::error::Unexpected parent issue value '${PARENT}'"
+  exit 1
 fi
 
 if [[ -n "$PARENT" ]]; then
@@ -32,8 +32,10 @@ if [[ -n "$PARENT" ]]; then
   OBJECT_OUT_DIR="specification/features/${OBJECT_DIR}"
 
   mkdir -p "$OBJECT_OUT_DIR"
+  find "$OBJECT_OUT_DIR" -type f -name '*.yaml' ! -name '.*' -printf '%P\n' | sort \
+    > "$WORK/object-files-before.txt"
 
-  PROMPT="Write one object spec for sub-issue #${ISSUE_NUMBER} into ${OBJECT_OUT_DIR}/.yaml. Use the issue content in ${WORK}/issue.md. Parent issue is #${PARENT}. Do not overwrite existing files. Generate a unique filename based on the object type."
+  PROMPT="Write exactly one object spec for sub-issue #${ISSUE_NUMBER} as a new, non-hidden .yaml file directly in ${OBJECT_OUT_DIR}. Choose a descriptive, unique filename based on the object name and type (CamelCase for classes, snake_case for functions or modules). Use the issue content in ${WORK}/issue.md. Parent issue is #${PARENT}. Do not overwrite existing files."
 
   echo "Creating object spec in: $OBJECT_OUT_DIR"
   echo "Prompt: $PROMPT"
@@ -49,9 +51,20 @@ if [[ -n "$PARENT" ]]; then
   echo "Directory contents after:"
   ls -la "$OBJECT_OUT_DIR"
 
-  # Verify at least one .yaml file was created
-  if [[ -z $(find "$OBJECT_OUT_DIR" -name '*.yaml' -type f) ]]; then
-    echo "::error::No .yaml files were created in ${OBJECT_OUT_DIR}"
+  find "$OBJECT_OUT_DIR" -type f -name '*.yaml' ! -name '.*' -printf '%P\n' | sort \
+    > "$WORK/object-files-after.txt"
+  NEW_FILES="$(comm -13 "$WORK/object-files-before.txt" "$WORK/object-files-after.txt")"
+
+  if [[ -z "$NEW_FILES" ]]; then
+    echo "::error::No new named .yaml file was created in ${OBJECT_OUT_DIR}"
+    exit 1
+  fi
+  if [[ "$NEW_FILES" == *$'\n'* ]]; then
+    echo "::error::More than one new .yaml file was created in ${OBJECT_OUT_DIR}: ${NEW_FILES}"
+    exit 1
+  fi
+  if [[ ! -s "${OBJECT_OUT_DIR}/${NEW_FILES}" ]]; then
+    echo "::error::The new object spec ${OBJECT_OUT_DIR}/${NEW_FILES} is empty"
     exit 1
   fi
 

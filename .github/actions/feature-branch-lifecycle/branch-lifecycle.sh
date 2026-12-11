@@ -160,6 +160,28 @@ delete_issue_branch() {
   fi
 }
 
+close_issue() {
+  local issue=$1 state error
+  state=$(gh api "repos/${REPO}/issues/${issue}" --jq '.state')
+  if [[ "$state" == "closed" ]]; then
+    return
+  fi
+  if [[ "$state" != "open" ]]; then
+    echo "::error::Unexpected state '${state}' for issue #${issue}" >&2
+    return 1
+  fi
+
+  if error=$(gh api -X PATCH "repos/${REPO}/issues/${issue}" \
+      -f state=closed \
+      -f state_reason=completed 2>&1 >/dev/null); then
+    echo "Closed sub-issue #${issue} after rolling up its branch"
+  else
+    echo "::error::Could not close sub-issue #${issue}" >&2
+    echo "$error" >&2
+    return 1
+  fi
+}
+
 roll_up_issue() {
   local issue=$1 parent_branch child child_branch child_output
   local -a children=()
@@ -200,6 +222,8 @@ roll_up_issue() {
     fi
 
     merge_branches "$parent_branch" "$child_branch"
+    close_issue "$child"
+    delete_issue_branch "$child"
   done
 }
 
@@ -237,7 +261,21 @@ if [[ "$ISSUE_ACTION" == "deleted" ]]; then
 fi
 
 declare -A ROLLED_UP=()
-ISSUE_BRANCH=$(find_issue_branch "$ISSUE_NUMBER")
+if ISSUE_BRANCH=$(find_issue_branch_if_present "$ISSUE_NUMBER"); then
+  :
+else
+  BRANCH_STATUS=$?
+  if [[ "$BRANCH_STATUS" -ne 1 ]]; then
+    exit "$BRANCH_STATUS"
+  fi
+  ISSUE_STATE=$(gh api "repos/${REPO}/issues/${ISSUE_NUMBER}" --jq '.state')
+  if [[ "$ISSUE_STATE" == "closed" ]]; then
+    echo "::notice::Issue #${ISSUE_NUMBER} is closed and its feature branch was already rolled up"
+    exit 0
+  fi
+  echo "::error::No feature branch exists for open issue #${ISSUE_NUMBER}" >&2
+  exit 1
+fi
 ROOT_ISSUE=$ISSUE_NUMBER
 declare -A SEEN_ANCESTORS=()
 while true; do

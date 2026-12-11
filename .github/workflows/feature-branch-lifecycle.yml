@@ -6,7 +6,11 @@ on:
 
 permissions:
   contents: write
-  issues: read
+  issues: write
+
+concurrency:
+  group: feature-branch-lifecycle-${{ github.repository }}
+  cancel-in-progress: false
 
 jobs:
   lifecycle:

@@ -24,9 +24,29 @@ fi
 
 if [[ -n "$PARENT" ]]; then
   AGENT="object-spec"
-  PARENT_TITLE="$(gh api "repos/${REPO}/issues/${PARENT}" --jq '.title')"
-  SLUG="$(slugify "$PARENT_TITLE")"
-  FEATURE_DIR="issue-${PARENT}${SLUG:+-$SLUG}"
+  ROOT_ISSUE="$PARENT"
+  while true; do
+    if NEXT_PARENT="$(gh api "repos/${REPO}/issues/${ROOT_ISSUE}/parent" --jq '.number' 2>"$WORK/parent-error.txt")"; then
+      if [[ ! "$NEXT_PARENT" =~ ^[0-9]+$ ]]; then
+        echo "::error::Unexpected parent issue value '${NEXT_PARENT}' for #${ROOT_ISSUE}"
+        exit 1
+      fi
+      if [[ "$NEXT_PARENT" == "$ROOT_ISSUE" ]]; then
+        echo "::error::Issue #${ROOT_ISSUE} cannot be its own parent"
+        exit 1
+      fi
+      ROOT_ISSUE="$NEXT_PARENT"
+    elif grep -q 'HTTP 404' "$WORK/parent-error.txt"; then
+      break
+    else
+      cat "$WORK/parent-error.txt" >&2
+      exit 1
+    fi
+  done
+
+  ROOT_TITLE="$(gh api "repos/${REPO}/issues/${ROOT_ISSUE}" --jq '.title')"
+  SLUG="$(slugify "$ROOT_TITLE")"
+  FEATURE_DIR="issue-${ROOT_ISSUE}${SLUG:+-$SLUG}"
   OBJECT_DIR="${FEATURE_DIR}/objects"
   OUT_DIR="specification/features/${FEATURE_DIR}"
   OBJECT_OUT_DIR="specification/features/${OBJECT_DIR}"
@@ -39,7 +59,7 @@ if [[ -n "$PARENT" ]]; then
   find "$OBJECT_OUT_DIR" -type f -name '*.yaml' ! -name '.*' -printf '%P\n' | sort \
     > "$WORK/object-files-before.txt"
 
-  PROMPT="Write exactly one object spec for sub-issue #${ISSUE_NUMBER} as a new, non-hidden .yaml file directly in ${OBJECT_OUT_DIR}. Choose a descriptive, unique filename based on the object name and type (CamelCase for classes, snake_case for functions or modules). Use the issue content in ${WORK}/issue.md. Parent issue is #${PARENT}. Do not overwrite existing files."
+  PROMPT="Write exactly one object spec for sub-issue #${ISSUE_NUMBER} as a new, non-hidden .yaml file directly in ${OBJECT_OUT_DIR}. Choose a descriptive, unique filename based on the object name and type (CamelCase for classes, snake_case for functions or modules). Use the issue content in ${WORK}/issue.md. Its containing feature is #${ROOT_ISSUE} in ${FEATURE_DIR}; record that as parent_feature. Its immediate parent issue is #${PARENT}; record that as parent_issue. Do not overwrite existing files."
 
   echo "Creating object spec in: $OBJECT_OUT_DIR"
   echo "Prompt: $PROMPT"

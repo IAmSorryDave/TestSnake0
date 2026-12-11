@@ -42,7 +42,7 @@ jobs:
         with:
           issue-number: ${{ github.event.issue.number }}
           issue-title: ${{ github.event.issue.title }}
-          base-branch: development
+          base-branch: ${{ steps.parent.outputs.base || 'development' }}
 
       - name: Switch to feature branch
         env:

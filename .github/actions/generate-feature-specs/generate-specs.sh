@@ -30,8 +30,12 @@ if [[ -n "$PARENT" ]]; then
   OBJECT_DIR="${FEATURE_DIR}/objects"
   OUT_DIR="specification/features/${FEATURE_DIR}"
   OBJECT_OUT_DIR="specification/features/${OBJECT_DIR}"
+  HEADER="${OUT_DIR}/header.yaml"
 
   mkdir -p "$OBJECT_OUT_DIR"
+  if [[ -f "$HEADER" ]]; then
+    cp "$HEADER" "$WORK/header.yaml.before"
+  fi
   find "$OBJECT_OUT_DIR" -type f -name '*.yaml' ! -name '.*' -printf '%P\n' | sort \
     > "$WORK/object-files-before.txt"
 
@@ -68,9 +72,14 @@ if [[ -n "$PARENT" ]]; then
     exit 1
   fi
 
-  # Verify no header.yaml was overwritten
-  if [[ -f "${OUT_DIR}/header.yaml" ]]; then
-    echo "::error::header.yaml was unexpectedly modified in ${OUT_DIR}"
+  # Verify the existing feature header was not changed by the object-spec agent.
+  if [[ -f "$WORK/header.yaml.before" ]]; then
+    if [[ ! -f "$HEADER" ]] || ! cmp -s "$WORK/header.yaml.before" "$HEADER"; then
+      echo "::error::header.yaml was unexpectedly modified in ${OUT_DIR}"
+      exit 1
+    fi
+  elif [[ -e "$HEADER" || -L "$HEADER" ]]; then
+    echo "::error::header.yaml was unexpectedly created in ${OUT_DIR}"
     exit 1
   fi
 

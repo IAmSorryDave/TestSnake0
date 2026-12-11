@@ -33,22 +33,32 @@ branch_parent_number() {
   fi
 }
 
-find_issue_branch() {
+find_issue_branch_if_present() {
   local issue=$1 branch found=""
   for branch in "${BRANCHES[@]}"; do
     if [[ "$(branch_issue_number "$branch")" == "$issue" ]]; then
       if [[ -n "$found" ]]; then
         echo "::error::More than one feature branch exists for issue #${issue}: ${found}, ${branch}" >&2
-        return 1
+        return 2
       fi
       found=$branch
     fi
   done
-  if [[ -z "$found" ]]; then
-    echo "::error::No feature branch exists for issue #${issue}" >&2
-    return 1
-  fi
+  [[ -n "$found" ]] || return 1
   printf '%s' "$found"
+}
+
+find_issue_branch() {
+  local issue=$1 branch status
+  if branch=$(find_issue_branch_if_present "$issue"); then
+    printf '%s' "$branch"
+  else
+    status=$?
+    if [[ "$status" -eq 1 ]]; then
+      echo "::error::No feature branch exists for issue #${issue}" >&2
+    fi
+    return "$status"
+  fi
 }
 
 find_children_from_branches() {
@@ -171,8 +181,24 @@ roll_up_issue() {
       echo "::error::Unexpected child issue value '${child}' for #${issue}" >&2
       return 1
     fi
-    roll_up_issue "$child"
-    child_branch=$(find_issue_branch "$child")
+
+    if child_branch=$(find_issue_branch_if_present "$child"); then
+      roll_up_issue "$child"
+    else
+      local branch_status=$?
+      if [[ "$branch_status" -ne 1 ]]; then
+        return "$branch_status"
+      fi
+      local child_state
+      child_state=$(gh api "repos/${REPO}/issues/${child}" --jq '.state')
+      if [[ "$child_state" == "closed" ]]; then
+        echo "::notice::Skipping closed sub-issue #${child}; its feature branch was already rolled up and deleted"
+        continue
+      fi
+      echo "::error::No feature branch exists for open sub-issue #${child}" >&2
+      return 1
+    fi
+
     merge_branches "$parent_branch" "$child_branch"
   done
 }

@@ -78,9 +78,6 @@ jobs:
         with:
           commit_message: "spec: add feature specs for issue #${{ github.event.issue.number }}"
           branch: ${{ steps.branch.outputs.branch }}
-          file_pattern: |
-            specification/features/**/header.yaml
-            specification/features/**/objects/*.yaml
-            specification/features/**/objects/**/*.yaml
+          file_pattern: specification/features
           commit_user_name: github-actions[bot]
           commit_user_email: github-actions[bot]@users.noreply.github.com

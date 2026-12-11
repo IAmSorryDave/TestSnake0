@@ -14,11 +14,17 @@ printf '%s\n' "$*" >>"$GH_LOG"
 
 case "$*" in
   *"branches?per_page=100"*)
-    printf '%s\n' \
-      "development" \
-      "feature/issue-53-calculator-feature" \
-      "feature/issue-54--parent-53-addition-function-module" \
-      "feature/issue-55--parent-54-test-data-module"
+    if [[ "${ISSUE_NUMBER:-}" == "53" ]]; then
+      printf '%s\n' \
+        "development" \
+        "feature/issue-53-calculator-feature"
+    else
+      printf '%s\n' \
+        "development" \
+        "feature/issue-53-calculator-feature" \
+        "feature/issue-54--parent-53-addition-function-module" \
+        "feature/issue-55--parent-54-test-data-module"
+    fi
     ;;
   *"issues/54/parent"*)
     echo 53
@@ -66,3 +72,13 @@ parent_delete=$(grep -nF 'git/refs/heads/feature/issue-54--parent-53-addition-fu
 [[ "$child_close" -lt "$child_delete" ]]
 [[ "$child_delete" -lt "$parent_merge" ]]
 [[ "$parent_merge" -lt "$parent_delete" ]]
+
+GH_LOG="$TEMP_DIR/root-issue-gh.log" \
+GH_TOKEN=test \
+REPO=IAmSorryDave/TestSnake0 \
+ISSUE_NUMBER=53 \
+ISSUE_ACTION=closed \
+PATH="$TEMP_DIR/bin:$PATH" \
+  bash "$REPO_ROOT/.github/actions/feature-branch-lifecycle/branch-lifecycle.sh"
+
+grep -Fq 'base=development -f head=feature/issue-53-calculator-feature' "$TEMP_DIR/root-issue-gh.log"

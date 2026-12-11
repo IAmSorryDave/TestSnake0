@@ -91,7 +91,7 @@ delete_issue_branches() {
 }
 
 get_parent_issue() {
-  local issue=$1 parent error
+  local issue=$1 parent error branch
   if parent=$(gh api "repos/${REPO}/issues/${issue}/parent" --jq '.number' 2>&1); then
     if [[ ! "$parent" =~ ^[1-9][0-9]*$ ]]; then
       echo "::error::Unexpected parent issue value '${parent}' for #${issue}" >&2
@@ -102,6 +102,11 @@ get_parent_issue() {
   fi
   error=$parent
   if grep -q 'HTTP 404' <<<"$error"; then
+    branch=$(find_issue_branch "$issue")
+    parent=$(branch_parent_number "$branch")
+    if [[ -n "$parent" ]]; then
+      printf '%s' "$parent"
+    fi
     return 0
   fi
   echo "$error" >&2
@@ -109,7 +114,13 @@ get_parent_issue() {
 }
 
 get_children() {
-  gh api --paginate "repos/${REPO}/issues/$1/sub_issues?per_page=100" --jq '.[].number'
+  local issue=$1 children
+  children=$(gh api --paginate "repos/${REPO}/issues/${issue}/sub_issues?per_page=100" --jq '.[].number')
+  if [[ -z "$children" ]]; then
+    find_children_from_branches "$issue"
+  else
+    printf '%s\n' "$children"
+  fi
 }
 
 merge_branches() {
@@ -121,6 +132,19 @@ merge_branches() {
     echo "Merged ${head} into ${base}"
   else
     echo "::error::Could not merge ${head} into ${base}" >&2
+    echo "$error" >&2
+    return 1
+  fi
+}
+
+delete_issue_branch() {
+  local issue=$1 branch error
+  branch=$(find_issue_branch "$issue")
+  if error=$(gh api -X DELETE "repos/${REPO}/git/refs/heads/${branch}" 2>&1 >/dev/null); then
+    echo "Deleted ${branch} after rolling up issue #${issue}"
+  elif grep -q 'HTTP 404' <<<"$error"; then
+    echo "::notice::Branch ${branch} was already deleted"
+  else
     echo "$error" >&2
     return 1
   fi
@@ -225,4 +249,8 @@ else
     CURRENT_ISSUE=$PARENT_ISSUE
     CURRENT_BRANCH=$PARENT_BRANCH
   done
+fi
+
+if [[ "$ISSUE_NUMBER" != "$ROOT_ISSUE" ]]; then
+  delete_issue_branch "$ISSUE_NUMBER"
 fi

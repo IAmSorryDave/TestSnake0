@@ -1,5 +1,5 @@
 ---
-name: object-spec
+name: module-spec
 description: Writes a Python module spec describing its objects and imports as YAML.
 ---
 

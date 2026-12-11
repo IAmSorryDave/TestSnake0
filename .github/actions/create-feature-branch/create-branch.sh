@@ -5,8 +5,15 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/../lib/slugify.sh"
 
 build_branch_name() {
-  local number=$1 title=${2:-} slug
+  local number=$1 title=${2:-} parent=${3:-} slug
   slug=$(slugify "$title")
+  if [[ -n "$parent" ]]; then
+    printf 'feature/issue-%s--parent-%s' "$number" "$parent"
+    if [[ -n "$slug" ]]; then
+      printf -- '-%s' "$slug"
+    fi
+    return
+  fi
   if [[ -n $slug ]]; then
     printf 'feature/issue-%s-%s' "$number" "$slug"
   else
@@ -27,7 +34,13 @@ main() {
     exit 1
   fi
 
-  branch=$(build_branch_name "$ISSUE_NUMBER" "${ISSUE_TITLE:-}")
+  if [[ -n ${PARENT_ISSUE:-} ]] &&
+      { [[ ! $PARENT_ISSUE =~ ^[1-9][0-9]*$ ]] || [[ $PARENT_ISSUE == "$ISSUE_NUMBER" ]]; }; then
+    echo "::error::Invalid PARENT_ISSUE: ${PARENT_ISSUE}" >&2
+    exit 1
+  fi
+
+  branch=$(build_branch_name "$ISSUE_NUMBER" "${ISSUE_TITLE:-}" "${PARENT_ISSUE:-}")
 
   sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$base_branch" --jq '.object.sha')
 

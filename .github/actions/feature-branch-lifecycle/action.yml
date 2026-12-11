@@ -1,0 +1,28 @@
+name: Apply Feature Branch Lifecycle
+description: Deletes feature branch trees for deleted issues and rolls up branches for closed issues.
+
+inputs:
+  issue-number:
+    description: Issue number that triggered the lifecycle event.
+    required: true
+  issue-action:
+    description: Issue action, either closed or deleted.
+    required: true
+  repository:
+    description: Repository in owner/name form.
+    required: true
+  gh-token:
+    description: Token used for GitHub API calls.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Apply lifecycle
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.gh-token }}
+        REPO: ${{ inputs.repository }}
+        ISSUE_NUMBER: ${{ inputs.issue-number }}
+        ISSUE_ACTION: ${{ inputs.issue-action }}
+      run: bash "${{ github.action_path }}/branch-lifecycle.sh"

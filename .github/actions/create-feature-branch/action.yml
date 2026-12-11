@@ -10,6 +10,9 @@ inputs:
   base-branch:
     required: false
     default: development
+  parent-issue:
+    required: false
+    default: ""
 
 outputs:
   branch:
@@ -27,4 +30,5 @@ runs:
         ISSUE_NUMBER: ${{ inputs.issue-number }}
         ISSUE_TITLE: ${{ inputs.issue-title }}
         BASE_BRANCH: ${{ inputs.base-branch }}
+        PARENT_ISSUE: ${{ inputs.parent-issue }}
       run: bash "$ACTION_PATH/create-branch.sh"

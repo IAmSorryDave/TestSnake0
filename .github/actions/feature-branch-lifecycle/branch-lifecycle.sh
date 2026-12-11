@@ -1,0 +1,228 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+: "${GH_TOKEN:?GH_TOKEN is not set}"
+: "${REPO:?REPO is not set}"
+: "${ISSUE_NUMBER:?ISSUE_NUMBER is not set}"
+: "${ISSUE_ACTION:?ISSUE_ACTION is not set}"
+
+if [[ ! "$ISSUE_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
+  echo "::error::Invalid ISSUE_NUMBER: ${ISSUE_NUMBER}" >&2
+  exit 1
+fi
+
+if [[ "$ISSUE_ACTION" != "closed" && "$ISSUE_ACTION" != "deleted" ]]; then
+  echo "::error::Unsupported issue action: ${ISSUE_ACTION}" >&2
+  exit 1
+fi
+
+BRANCH_OUTPUT=$(gh api --paginate "repos/${REPO}/branches?per_page=100" --jq '.[].name')
+mapfile -t BRANCHES <<<"$BRANCH_OUTPUT"
+
+branch_issue_number() {
+  local branch=$1
+  if [[ "$branch" =~ ^feature/issue-([1-9][0-9]*)(--parent-([1-9][0-9]*))?(-[a-z0-9-]+)?$ ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
+  fi
+}
+
+branch_parent_number() {
+  local branch=$1
+  if [[ "$branch" =~ ^feature/issue-[1-9][0-9]*--parent-([1-9][0-9]*)(-[a-z0-9-]+)?$ ]]; then
+    printf '%s' "${BASH_REMATCH[1]}"
+  fi
+}
+
+find_issue_branch() {
+  local issue=$1 branch found=""
+  for branch in "${BRANCHES[@]}"; do
+    if [[ "$(branch_issue_number "$branch")" == "$issue" ]]; then
+      if [[ -n "$found" ]]; then
+        echo "::error::More than one feature branch exists for issue #${issue}: ${found}, ${branch}" >&2
+        return 1
+      fi
+      found=$branch
+    fi
+  done
+  if [[ -z "$found" ]]; then
+    echo "::error::No feature branch exists for issue #${issue}" >&2
+    return 1
+  fi
+  printf '%s' "$found"
+}
+
+find_children_from_branches() {
+  local parent=$1 branch child
+  for branch in "${BRANCHES[@]}"; do
+    child=$(branch_parent_number "$branch")
+    if [[ "$child" == "$parent" ]]; then
+      printf '%s\n' "$(branch_issue_number "$branch")"
+    fi
+  done
+}
+
+delete_issue_branches() {
+  local issue=$1 child branch branch_issue error
+  local -a children=()
+
+  if [[ -n "${DELETED_ISSUES[$issue]:-}" ]]; then
+    return
+  fi
+  DELETED_ISSUES[$issue]=1
+
+  mapfile -t children < <(find_children_from_branches "$issue")
+  for child in "${children[@]}"; do
+    [[ -n "$child" ]] && delete_issue_branches "$child"
+  done
+
+  for branch in "${BRANCHES[@]}"; do
+    branch_issue=$(branch_issue_number "$branch")
+    if [[ "$branch_issue" == "$issue" ]]; then
+      if error=$(gh api -X DELETE "repos/${REPO}/git/refs/heads/${branch}" 2>&1 >/dev/null); then
+        echo "Deleted ${branch} for issue #${issue}"
+      elif grep -q 'HTTP 404' <<<"$error"; then
+        echo "::notice::Branch ${branch} was already deleted"
+      else
+        echo "$error" >&2
+        return 1
+      fi
+    fi
+  done
+}
+
+get_parent_issue() {
+  local issue=$1 parent error
+  if parent=$(gh api "repos/${REPO}/issues/${issue}/parent" --jq '.number' 2>&1); then
+    if [[ ! "$parent" =~ ^[1-9][0-9]*$ ]]; then
+      echo "::error::Unexpected parent issue value '${parent}' for #${issue}" >&2
+      return 1
+    fi
+    printf '%s' "$parent"
+    return
+  fi
+  error=$parent
+  if grep -q 'HTTP 404' <<<"$error"; then
+    return 0
+  fi
+  echo "$error" >&2
+  return 1
+}
+
+get_children() {
+  gh api --paginate "repos/${REPO}/issues/$1/sub_issues?per_page=100" --jq '.[].number'
+}
+
+merge_branches() {
+  local base=$1 head=$2 error
+  if error=$(gh api -X POST "repos/${REPO}/merges" \
+      -f "base=${base}" \
+      -f "head=${head}" \
+      -f "commit_message=Merge ${head} into ${base}" 2>&1 >/dev/null); then
+    echo "Merged ${head} into ${base}"
+  else
+    echo "::error::Could not merge ${head} into ${base}" >&2
+    echo "$error" >&2
+    return 1
+  fi
+}
+
+roll_up_issue() {
+  local issue=$1 parent_branch child child_branch child_output
+  local -a children=()
+
+  if [[ -n "${ROLLED_UP[$issue]:-}" ]]; then
+    echo "::error::Cycle detected in issue hierarchy at #${issue}" >&2
+    return 1
+  fi
+  ROLLED_UP[$issue]=1
+  parent_branch=$(find_issue_branch "$issue")
+  child_output=$(get_children "$issue")
+  if [[ -n "$child_output" ]]; then
+    mapfile -t children <<<"$child_output"
+  fi
+
+  for child in "${children[@]}"; do
+    [[ -n "$child" ]] || continue
+    if [[ ! "$child" =~ ^[1-9][0-9]*$ ]]; then
+      echo "::error::Unexpected child issue value '${child}' for #${issue}" >&2
+      return 1
+    fi
+    roll_up_issue "$child"
+    child_branch=$(find_issue_branch "$child")
+    merge_branches "$parent_branch" "$child_branch"
+  done
+}
+
+feature_header_is_closed() {
+  local root_branch=$1 feature_dir content error
+  feature_dir=${root_branch#feature/}
+  if content=$(gh api "repos/${REPO}/contents/specification/features/${feature_dir}/header.yaml" \
+      -f "ref=${root_branch}" --jq '.content' 2>&1); then
+    if ! content=$(printf '%s' "$content" | base64 --decode); then
+      echo "::error::Could not decode feature header for ${root_branch}" >&2
+      return 2
+    fi
+  else
+    error=$content
+    if grep -q 'HTTP 404' <<<"$error"; then
+      echo "::notice::Feature header not found for ${root_branch}; skipping merge into development"
+      return 1
+    fi
+    echo "$error" >&2
+    return 2
+  fi
+
+  awk '
+    /^feature:[[:space:]]*$/ { in_feature = 1; next }
+    in_feature && /^[^[:space:]#]/ { in_feature = 0 }
+    in_feature && /^  status:[[:space:]]*["\047]?closed["\047]?[[:space:]]*(#.*)?$/ { found = 1 }
+    END { exit !found }
+  ' <<<"$content"
+}
+
+if [[ "$ISSUE_ACTION" == "deleted" ]]; then
+  declare -A DELETED_ISSUES=()
+  delete_issue_branches "$ISSUE_NUMBER"
+  exit
+fi
+
+declare -A ROLLED_UP=()
+ISSUE_BRANCH=$(find_issue_branch "$ISSUE_NUMBER")
+ROOT_ISSUE=$ISSUE_NUMBER
+declare -A SEEN_ANCESTORS=()
+while true; do
+  if [[ -n "${SEEN_ANCESTORS[$ROOT_ISSUE]:-}" ]]; then
+    echo "::error::Cycle detected in issue hierarchy at #${ROOT_ISSUE}" >&2
+    exit 1
+  fi
+  SEEN_ANCESTORS[$ROOT_ISSUE]=1
+  PARENT_ISSUE=$(get_parent_issue "$ROOT_ISSUE")
+  [[ -n "$PARENT_ISSUE" ]] || break
+  ROOT_ISSUE=$PARENT_ISSUE
+done
+
+ROOT_BRANCH=$(find_issue_branch "$ROOT_ISSUE")
+if feature_header_is_closed "$ROOT_BRANCH"; then
+  roll_up_issue "$ROOT_ISSUE"
+  merge_branches development "$ROOT_BRANCH"
+else
+  HEADER_STATUS=$?
+  if [[ "$HEADER_STATUS" -eq 2 ]]; then
+    exit 1
+  fi
+
+  roll_up_issue "$ISSUE_NUMBER"
+  CURRENT_ISSUE=$ISSUE_NUMBER
+  CURRENT_BRANCH=$ISSUE_BRANCH
+  while [[ "$CURRENT_ISSUE" != "$ROOT_ISSUE" ]]; do
+    PARENT_ISSUE=$(get_parent_issue "$CURRENT_ISSUE")
+    if [[ -z "$PARENT_ISSUE" ]]; then
+      echo "::error::Issue #${CURRENT_ISSUE} lost its parent while rolling up" >&2
+      exit 1
+    fi
+    PARENT_BRANCH=$(find_issue_branch "$PARENT_ISSUE")
+    merge_branches "$PARENT_BRANCH" "$CURRENT_BRANCH"
+    CURRENT_ISSUE=$PARENT_ISSUE
+    CURRENT_BRANCH=$PARENT_BRANCH
+  done
+fi

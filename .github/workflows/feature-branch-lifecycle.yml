@@ -1,0 +1,26 @@
+name: Feature Branch Lifecycle
+
+on:
+  issues:
+    types: [closed, deleted]
+
+permissions:
+  contents: write
+  issues: read
+
+jobs:
+  lifecycle:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout action definitions
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: .github/actions
+
+      - name: Apply issue branch lifecycle
+        uses: ./.github/actions/feature-branch-lifecycle
+        with:
+          issue-number: ${{ github.event.issue.number }}
+          issue-action: ${{ github.event.action }}
+          repository: ${{ github.repository }}
+          gh-token: ${{ github.token }}

@@ -1,6 +1,6 @@
 
 name: Generate feature specs
-description: Runs a Copilot CLI custom agent to write header or object YAML specs.
+description: Runs a Copilot CLI custom agent to write feature headers or Python module YAML specs.
 
 inputs:
   issue-number:

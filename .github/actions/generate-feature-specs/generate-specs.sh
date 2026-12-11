@@ -59,7 +59,7 @@ if [[ -n "$PARENT" ]]; then
   find "$OBJECT_OUT_DIR" -type f -name '*.yaml' ! -name '.*' -printf '%P\n' | sort \
     > "$WORK/object-files-before.txt"
 
-  PROMPT="Write exactly one object spec for sub-issue #${ISSUE_NUMBER} as a new, non-hidden .yaml file directly in ${OBJECT_OUT_DIR}. Choose a descriptive, unique filename based on the object name and type (CamelCase for classes, snake_case for functions or modules). Use the issue content in ${WORK}/issue.md. Its containing feature is #${ROOT_ISSUE} in ${FEATURE_DIR}; record that as parent_feature. Its immediate parent issue is #${PARENT}; record that as parent_issue. Do not overwrite existing files."
+  PROMPT="Write exactly one YAML spec for the Python module (*.py file) described by sub-issue #${ISSUE_NUMBER} as a new, non-hidden .yaml file directly in ${OBJECT_OUT_DIR}. Name the YAML file after the module filename, without the .py extension. Use the issue content in ${WORK}/issue.md. Its containing feature is #${ROOT_ISSUE} in ${FEATURE_DIR}; record that as parent_feature. Its immediate parent issue is #${PARENT}; record that as parent_issue. Inspect existing specs in ${OBJECT_OUT_DIR} for direct-child modules (parent_issue: ${ISSUE_NUMBER}) and carry their imports into this module's imports list, preserving each original from_module and recording the direct child's module as inherited_from. Do not overwrite existing files."
 
   echo "Creating object spec in: $OBJECT_OUT_DIR"
   echo "Prompt: $PROMPT"

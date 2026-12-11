@@ -23,7 +23,7 @@ if [[ -n "$PARENT" && ! "$PARENT" =~ ^[0-9]+$ ]]; then
 fi
 
 if [[ -n "$PARENT" ]]; then
-  AGENT="object-spec"
+  AGENT="module-spec"
   ROOT_ISSUE="$PARENT"
   while true; do
     if NEXT_PARENT="$(gh api "repos/${REPO}/issues/${ROOT_ISSUE}/parent" --jq '.number' 2>"$WORK/parent-error.txt")"; then
@@ -61,7 +61,7 @@ if [[ -n "$PARENT" ]]; then
 
   PROMPT="Write exactly one YAML spec for the Python module (*.py file) described by sub-issue #${ISSUE_NUMBER} as a new, non-hidden .yaml file directly in ${OBJECT_OUT_DIR}. Name the YAML file after the module filename, without the .py extension. Use the issue content in ${WORK}/issue.md. Its containing feature is #${ROOT_ISSUE} in ${FEATURE_DIR}; record that as parent_feature. Its immediate parent issue is #${PARENT}; record that as parent_issue. Inspect existing specs in ${OBJECT_OUT_DIR} for direct-child modules (parent_issue: ${ISSUE_NUMBER}) and carry their imports into this module's imports list, preserving each original from_module and recording the direct child's module as inherited_from. Do not overwrite existing files."
 
-  echo "Creating object spec in: $OBJECT_OUT_DIR"
+  echo "Creating module spec in: $OBJECT_OUT_DIR"
   echo "Prompt: $PROMPT"
   echo "Directory contents before:"
   ls -la "$OBJECT_OUT_DIR" || true
@@ -88,11 +88,11 @@ if [[ -n "$PARENT" ]]; then
     exit 1
   fi
   if [[ ! -s "${OBJECT_OUT_DIR}/${NEW_FILES}" ]]; then
-    echo "::error::The new object spec ${OBJECT_OUT_DIR}/${NEW_FILES} is empty"
+    echo "::error::The new module spec ${OBJECT_OUT_DIR}/${NEW_FILES} is empty"
     exit 1
   fi
 
-  # Verify the existing feature header was not changed by the object-spec agent.
+  # Verify the existing feature header was not changed by the module-spec agent.
   if [[ -f "$WORK/header.yaml.before" ]]; then
     if [[ ! -f "$HEADER" ]] || ! cmp -s "$WORK/header.yaml.before" "$HEADER"; then
       echo "::error::header.yaml was unexpectedly modified in ${OUT_DIR}"
@@ -114,8 +114,8 @@ fi
 mkdir -p "$OUT_DIR"
 
 if [[ -n "$PARENT" ]]; then
-  # For object specs, we've already handled everything above
-  echo "Object specs created successfully in ${OBJECT_OUT_DIR}"
+  # For module specs, we've already handled everything above
+  echo "Module specs created successfully in ${OBJECT_OUT_DIR}"
 else
   copilot --agent "$AGENT" \
     -p "$PROMPT" \

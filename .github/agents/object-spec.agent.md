@@ -12,16 +12,22 @@ Rules:
 
 Schema:
 
-object:
-  name: <snake_case or ClassName>
+
+name: <snake_case or ClassName>
   kind: class | function | module
   module: <dotted.module.path>
   parent_feature: <feature folder name>
   parent_issue: <parent issue number>
   signature: <Python signature, or null for classes>
   bases: []
-  attributes: []
-  methods: []
+  class_attributes: []
+  dataclass_fields: []
+  instance_attributes: []
+  metaclass_attributes: []
+  class_methods: []
+  instance_methods: []
+  metaclass_methods: []
+  static_methods: []
   raises: []
   description: <one paragraph>
   acceptance_criteria:

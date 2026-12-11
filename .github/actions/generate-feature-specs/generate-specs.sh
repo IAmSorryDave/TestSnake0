@@ -47,24 +47,24 @@ if [[ -n "$PARENT" ]]; then
   ROOT_TITLE="$(gh api "repos/${REPO}/issues/${ROOT_ISSUE}" --jq '.title')"
   SLUG="$(slugify "$ROOT_TITLE")"
   FEATURE_DIR="issue-${ROOT_ISSUE}${SLUG:+-$SLUG}"
-  OBJECT_DIR="${FEATURE_DIR}/objects"
+  MODULE_DIR="${FEATURE_DIR}/modules"
   OUT_DIR="specification/features/${FEATURE_DIR}"
-  OBJECT_OUT_DIR="specification/features/${OBJECT_DIR}"
+  MODULE_OUT_DIR="specification/features/${MODULE_DIR}"
   HEADER="${OUT_DIR}/header.yaml"
 
-  mkdir -p "$OBJECT_OUT_DIR"
+  mkdir -p "$MODULE_OUT_DIR"
   if [[ -f "$HEADER" ]]; then
     cp "$HEADER" "$WORK/header.yaml.before"
   fi
-  find "$OBJECT_OUT_DIR" -type f -name '*.yaml' ! -name '.*' -printf '%P\n' | sort \
-    > "$WORK/object-files-before.txt"
+  find "$MODULE_OUT_DIR" -type f -name '*.yaml' ! -name '.*' -printf '%P\n' | sort \
+    > "$WORK/module-files-before.txt"
 
-  PROMPT="Write exactly one YAML spec for the Python module (*.py file) described by sub-issue #${ISSUE_NUMBER} as a new, non-hidden .yaml file directly in ${OBJECT_OUT_DIR}. Name the YAML file after the module filename, without the .py extension. Use the issue content in ${WORK}/issue.md. Its containing feature is #${ROOT_ISSUE} in ${FEATURE_DIR}; record that as parent_feature. Its immediate parent issue is #${PARENT}; record that as parent_issue. Inspect existing specs in ${OBJECT_OUT_DIR} for direct-child modules (parent_issue: ${ISSUE_NUMBER}) and carry their imports into this module's imports list, preserving each original from_module and recording the direct child's module as inherited_from. Do not overwrite existing files."
+  PROMPT="Write exactly one YAML spec for the Python module (*.py file) described by sub-issue #${ISSUE_NUMBER} as a new, non-hidden .yaml file directly in ${MODULE_OUT_DIR}. Name the YAML file after the module filename, without the .py extension. Use the issue content in ${WORK}/issue.md. Its containing feature is #${ROOT_ISSUE} in ${FEATURE_DIR}; record that as parent_feature. Its immediate parent issue is #${PARENT}; record that as parent_issue. Inspect existing specs in ${MODULE_OUT_DIR} for direct-child modules (parent_issue: ${ISSUE_NUMBER}) and carry their imports into this module's imports list, preserving each original from_module and recording the direct child's module as inherited_from. Do not overwrite existing files."
 
-  echo "Creating module spec in: $OBJECT_OUT_DIR"
+  echo "Creating module spec in: $MODULE_OUT_DIR"
   echo "Prompt: $PROMPT"
   echo "Directory contents before:"
-  ls -la "$OBJECT_OUT_DIR" || true
+  ls -la "$MODULE_OUT_DIR" || true
 
   copilot --agent "$AGENT" \
     -p "$PROMPT" \
@@ -73,22 +73,22 @@ if [[ -n "$PARENT" ]]; then
     --allow-tool 'read'
 
   echo "Directory contents after:"
-  ls -la "$OBJECT_OUT_DIR"
+  ls -la "$MODULE_OUT_DIR"
 
-  find "$OBJECT_OUT_DIR" -type f -name '*.yaml' ! -name '.*' -printf '%P\n' | sort \
-    > "$WORK/object-files-after.txt"
-  NEW_FILES="$(comm -13 "$WORK/object-files-before.txt" "$WORK/object-files-after.txt")"
+  find "$MODULE_OUT_DIR" -type f -name '*.yaml' ! -name '.*' -printf '%P\n' | sort \
+    > "$WORK/module-files-after.txt"
+  NEW_FILES="$(comm -13 "$WORK/module-files-before.txt" "$WORK/module-files-after.txt")"
 
   if [[ -z "$NEW_FILES" ]]; then
-    echo "::error::No new named .yaml file was created in ${OBJECT_OUT_DIR}"
+    echo "::error::No new named .yaml file was created in ${MODULE_OUT_DIR}"
     exit 1
   fi
   if [[ "$NEW_FILES" == *$'\n'* ]]; then
-    echo "::error::More than one new .yaml file was created in ${OBJECT_OUT_DIR}: ${NEW_FILES}"
+    echo "::error::More than one new .yaml file was created in ${MODULE_OUT_DIR}: ${NEW_FILES}"
     exit 1
   fi
-  if [[ ! -s "${OBJECT_OUT_DIR}/${NEW_FILES}" ]]; then
-    echo "::error::The new module spec ${OBJECT_OUT_DIR}/${NEW_FILES} is empty"
+  if [[ ! -s "${MODULE_OUT_DIR}/${NEW_FILES}" ]]; then
+    echo "::error::The new module spec ${MODULE_OUT_DIR}/${NEW_FILES} is empty"
     exit 1
   fi
 
@@ -115,7 +115,7 @@ mkdir -p "$OUT_DIR"
 
 if [[ -n "$PARENT" ]]; then
   # For module specs, we've already handled everything above
-  echo "Module specs created successfully in ${OBJECT_OUT_DIR}"
+  echo "Module specs created successfully in ${MODULE_OUT_DIR}"
 else
   copilot --agent "$AGENT" \
     -p "$PROMPT" \

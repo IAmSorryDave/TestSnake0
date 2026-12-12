@@ -18,6 +18,29 @@ fi
 
 ISSUE_STATE_REASON=${ISSUE_STATE_REASON:-}
 
+if [[ "$ISSUE_ACTION" == "closed" ]]; then
+  if issue_status=$(gh api "repos/${REPO}/issues/${ISSUE_NUMBER}" \
+      --jq '[.state, (.state_reason // "")] | @tsv' 2>&1); then
+    IFS=$'\t' read -r current_state current_reason <<<"$issue_status"
+    if [[ "$current_state" == "open" ]]; then
+      echo "::notice::Issue #${ISSUE_NUMBER} was reopened before lifecycle processing; skipping stale close event."
+      exit 0
+    fi
+    if [[ "$current_state" != "closed" ]]; then
+      echo "::error::Unexpected state '${current_state}' for issue #${ISSUE_NUMBER}" >&2
+      exit 1
+    fi
+    ISSUE_STATE_REASON=$current_reason
+  elif grep -q 'HTTP 404' <<<"$issue_status"; then
+    echo "::notice::Issue #${ISSUE_NUMBER} was deleted before close processing; treating it as deleted."
+    ISSUE_ACTION=deleted
+    ISSUE_STATE_REASON=
+  else
+    echo "$issue_status" >&2
+    exit 1
+  fi
+fi
+
 BRANCH_OUTPUT=$(gh api --paginate "repos/${REPO}/branches?per_page=100" --jq '.[].name')
 mapfile -t BRANCHES <<<"$BRANCH_OUTPUT"
 

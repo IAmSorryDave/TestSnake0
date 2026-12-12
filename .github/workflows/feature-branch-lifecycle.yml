@@ -9,7 +9,7 @@ permissions:
   issues: write
 
 concurrency:
-  group: feature-branch-lifecycle-${{ github.repository }}
+  group: feature-branch-${{ github.repository }}-${{ github.event.issue.number }}
   cancel-in-progress: false
 
 jobs:

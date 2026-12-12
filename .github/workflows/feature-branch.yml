@@ -17,6 +17,9 @@ concurrency:
 jobs:
   create-branch:
     runs-on: ubuntu-latest
+    outputs:
+      branch: ${{ steps.branch.outputs.branch }}
+      parent: ${{ steps.parent.outputs.parent }}
     steps:
       - name: Checkout action definitions
         uses: actions/checkout@v7
@@ -49,55 +52,52 @@ jobs:
           base-branch: ${{ steps.parent.outputs.base || 'development' }}
           parent-issue: ${{ steps.parent.outputs.parent }}
 
-      - name: Switch to feature branch
-        if: steps.branch.outputs.branch != ''
-        env:
-          BRANCH: ${{ steps.branch.outputs.branch }}
-        run: |
-          git sparse-checkout disable
-          git fetch origin "$BRANCH"
-          git switch "$BRANCH"
+  generate-specs:
+    needs: create-branch
+    if: needs.create-branch.outputs.branch != ''
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout feature branch
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.create-branch.outputs.branch }}
 
       - name: Set up Python
-        if: steps.branch.outputs.branch != ''
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install pre-commit hooks
-        if: steps.branch.outputs.branch != ''
         run: |
           pip install pre-commit
           pre-commit install
 
       - name: Generate specs with Copilot CLI
-        if: steps.branch.outputs.branch != ''
         uses: ./.github/actions/generate-feature-specs
         with:
           issue-number: ${{ github.event.issue.number }}
           issue-title: ${{ github.event.issue.title }}
           issue-body: ${{ github.event.issue.body }}
-          branch: ${{ steps.branch.outputs.branch }}
-          parent-issue: ${{ steps.parent.outputs.parent }}
+          branch: ${{ needs.create-branch.outputs.branch }}
+          parent-issue: ${{ needs.create-branch.outputs.parent }}
           repository: ${{ github.repository }}
           gh-token: ${{ github.token }}
 
       - name: Commit specs
-        if: steps.branch.outputs.branch != ''
         uses: stefanzweifel/git-auto-commit-action@v7
         with:
           commit_message: "spec: add feature specs for issue #${{ github.event.issue.number }}"
-          branch: ${{ steps.branch.outputs.branch }}
+          branch: ${{ needs.create-branch.outputs.branch }}
           file_pattern: specification/features
           commit_user_name: github-actions[bot]
           commit_user_email: github-actions[bot]@users.noreply.github.com
 
       - name: Reconcile branch with current issue state
-        if: always() && steps.branch.outputs.branch != ''
+        if: always()
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
-          PARENT_ISSUE: ${{ steps.parent.outputs.parent }}
-          BRANCH: ${{ steps.branch.outputs.branch }}
+          PARENT_ISSUE: ${{ needs.create-branch.outputs.parent }}
+          BRANCH: ${{ needs.create-branch.outputs.branch }}
         run: bash .github/actions/create-feature-branch/reconcile-branch.sh

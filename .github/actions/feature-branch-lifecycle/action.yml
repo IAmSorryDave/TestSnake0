@@ -1,5 +1,5 @@
 name: Apply Feature Branch Lifecycle
-description: Deletes feature branch trees for deleted issues and rolls up closed issues and their descendants.
+description: Deletes feature branch trees for deleted or not-planned/duplicate issues and rolls up completed issues and their descendants.
 
 inputs:
   issue-number:
@@ -8,6 +8,10 @@ inputs:
   issue-action:
     description: Issue action, either closed or deleted.
     required: true
+  issue-state-reason:
+    description: State reason for a closed issue.
+    required: false
+    default: ''
   repository:
     description: Repository in owner/name form.
     required: true
@@ -25,4 +29,5 @@ runs:
         REPO: ${{ inputs.repository }}
         ISSUE_NUMBER: ${{ inputs.issue-number }}
         ISSUE_ACTION: ${{ inputs.issue-action }}
+        ISSUE_STATE_REASON: ${{ inputs.issue-state-reason }}
       run: bash "${{ github.action_path }}/branch-lifecycle.sh"

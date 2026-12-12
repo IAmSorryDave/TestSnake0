@@ -26,5 +26,6 @@ jobs:
         with:
           issue-number: ${{ github.event.issue.number }}
           issue-action: ${{ github.event.action }}
+          issue-state-reason: ${{ github.event.issue.state_reason }}
           repository: ${{ github.repository }}
           gh-token: ${{ github.token }}

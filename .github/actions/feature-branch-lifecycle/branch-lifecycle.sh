@@ -16,6 +16,8 @@ if [[ "$ISSUE_ACTION" != "closed" && "$ISSUE_ACTION" != "deleted" ]]; then
   exit 1
 fi
 
+ISSUE_STATE_REASON=${ISSUE_STATE_REASON:-}
+
 BRANCH_OUTPUT=$(gh api --paginate "repos/${REPO}/branches?per_page=100" --jq '.[].name')
 mapfile -t BRANCHES <<<"$BRANCH_OUTPUT"
 
@@ -254,8 +256,13 @@ feature_header_is_closed() {
   ' <<<"$content"
 }
 
-if [[ "$ISSUE_ACTION" == "deleted" ]]; then
+if [[ "$ISSUE_ACTION" == "deleted" ||
+    ( "$ISSUE_ACTION" == "closed" &&
+      ( "$ISSUE_STATE_REASON" == "not_planned" || "$ISSUE_STATE_REASON" == "duplicate" ) ) ]]; then
   declare -A DELETED_ISSUES=()
+  if [[ "$ISSUE_ACTION" == "closed" ]]; then
+    echo "Treating issue #${ISSUE_NUMBER} closed as ${ISSUE_STATE_REASON} like a deletion"
+  fi
   delete_issue_branches "$ISSUE_NUMBER"
   exit
 fi

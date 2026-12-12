@@ -56,10 +56,11 @@ if [[ -n "$PARENT" ]]; then
   if [[ -f "$HEADER" ]]; then
     cp "$HEADER" "$WORK/header.yaml.before"
   fi
+  EXPECTED_MODULE_SPEC="issue-${ISSUE_NUMBER}.yaml"
   find "$MODULE_OUT_DIR" -type f -name '*.yaml' ! -name '.*' -printf '%P\n' | sort \
     > "$WORK/module-files-before.txt"
 
-  PROMPT="Write exactly one YAML spec for the Python module (*.py file) described by sub-issue #${ISSUE_NUMBER} as a new, non-hidden .yaml file directly in ${MODULE_OUT_DIR}. Name the YAML file after the module filename, without the .py extension. Use the issue content in ${WORK}/issue.md. Its containing feature is #${ROOT_ISSUE} in ${FEATURE_DIR}; record that as parent_feature. Its immediate parent issue is #${PARENT}; record that as parent_issue. Inspect existing specs in ${MODULE_OUT_DIR} for direct-child modules (parent_issue: ${ISSUE_NUMBER}) and carry their imports into this module's imports list, preserving each original from_module and recording the direct child's module as inherited_from. Do not overwrite existing files."
+  PROMPT="Write exactly one YAML spec for the Python module (*.py file) described by sub-issue #${ISSUE_NUMBER} to ${MODULE_OUT_DIR}/${EXPECTED_MODULE_SPEC}. Use this issue-specific filename so sibling issues can describe the same Python module without overwriting or conflicting; set module.file to the exact Python source filename, including .py. Use the issue content in ${WORK}/issue.md. Its containing feature is #${ROOT_ISSUE} in ${FEATURE_DIR}; record that as parent_feature. Its immediate parent issue is #${PARENT}; record that as parent_issue. Inspect existing specs in ${MODULE_OUT_DIR} for direct-child modules (parent_issue: ${ISSUE_NUMBER}) and carry their imports into this module's imports list, preserving each original from_module and recording the direct child's module as inherited_from. Do not overwrite existing files."
 
   echo "Creating module spec in: $MODULE_OUT_DIR"
   echo "Prompt: $PROMPT"
@@ -85,6 +86,10 @@ if [[ -n "$PARENT" ]]; then
   fi
   if [[ "$NEW_FILES" == *$'\n'* ]]; then
     echo "::error::More than one new .yaml file was created in ${MODULE_OUT_DIR}: ${NEW_FILES}"
+    exit 1
+  fi
+  if [[ "$NEW_FILES" != "$EXPECTED_MODULE_SPEC" ]]; then
+    echo "::error::Expected the issue-specific module spec ${EXPECTED_MODULE_SPEC}, got ${NEW_FILES}"
     exit 1
   fi
   if [[ ! -s "${MODULE_OUT_DIR}/${NEW_FILES}" ]]; then

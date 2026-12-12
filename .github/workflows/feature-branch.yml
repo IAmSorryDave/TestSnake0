@@ -24,7 +24,9 @@ jobs:
       - name: Checkout action definitions
         uses: actions/checkout@v7
         with:
-          sparse-checkout: .github/actions
+          sparse-checkout: |
+            .github/actions
+            .github/scripts
 
       - name: Show issue context
         uses: ./.github/actions/show-issue-context
@@ -100,4 +102,4 @@ jobs:
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           PARENT_ISSUE: ${{ needs.create-branch.outputs.parent }}
           BRANCH: ${{ needs.create-branch.outputs.branch }}
-        run: bash .github/actions/create-feature-branch/reconcile-branch.sh
+        run: .github/scripts/reconcile-branch.sh

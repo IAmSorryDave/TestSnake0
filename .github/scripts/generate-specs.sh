@@ -10,7 +10,7 @@ if [[ "$BRANCH" != feature/* ]]; then
   exit 1
 fi
 
-source "$(dirname "${BASH_SOURCE[0]}")/../lib/slugify.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib/slugify.sh"
 
 WORK="${RUNNER_TEMP:?}/copilot"
 mkdir -p "$WORK"

@@ -25,10 +25,9 @@ runs:
     - id: create
       shell: bash
       env:
-        ACTION_PATH: ${{ github.action_path }}
         GH_TOKEN: ${{ github.token }}
         ISSUE_NUMBER: ${{ inputs.issue-number }}
         ISSUE_TITLE: ${{ inputs.issue-title }}
         BASE_BRANCH: ${{ inputs.base-branch }}
         PARENT_ISSUE: ${{ inputs.parent-issue }}
-      run: bash "$ACTION_PATH/create-branch.sh"
+      run: "$GITHUB_WORKSPACE/.github/scripts/create-branch.sh"

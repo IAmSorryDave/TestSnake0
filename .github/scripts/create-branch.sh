@@ -2,7 +2,7 @@
 
 set -euo pipefail
 
-source "$(dirname "${BASH_SOURCE[0]}")/../lib/slugify.sh"
+source "$(dirname "${BASH_SOURCE[0]}")/lib/slugify.sh"
 
 build_branch_name() {
   local number=$1 title=${2:-} parent=${3:-} slug

@@ -19,7 +19,9 @@ jobs:
       - name: Checkout action definitions
         uses: actions/checkout@v7
         with:
-          sparse-checkout: .github/actions
+          sparse-checkout: |
+            .github/actions
+            .github/scripts
 
       - name: Apply issue branch lifecycle
         uses: ./.github/actions/feature-branch-lifecycle

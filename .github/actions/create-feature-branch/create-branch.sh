@@ -40,6 +40,22 @@ main() {
     exit 1
   fi
 
+  local issue_state
+  if issue_state=$(gh api "repos/$GITHUB_REPOSITORY/issues/$ISSUE_NUMBER" --jq '.state' 2>&1); then
+    if [[ "$issue_state" != "open" ]]; then
+      echo "::notice::Issue #${ISSUE_NUMBER} is no longer open; skipping branch creation."
+      printf 'branch=\n' >> "$GITHUB_OUTPUT"
+      return
+    fi
+  elif grep -q 'HTTP 404' <<<"$issue_state"; then
+    echo "::notice::Issue #${ISSUE_NUMBER} was deleted before branch creation."
+    printf 'branch=\n' >> "$GITHUB_OUTPUT"
+    return
+  else
+    echo "$issue_state" >&2
+    return 1
+  fi
+
   branch=$(build_branch_name "$ISSUE_NUMBER" "${ISSUE_TITLE:-}" "${PARENT_ISSUE:-}")
 
   sha=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/$base_branch" --jq '.object.sha')

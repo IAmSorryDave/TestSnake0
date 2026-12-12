@@ -10,6 +10,10 @@ permissions:
   issues: write
   copilot-requests: write
 
+concurrency:
+  group: feature-branch-${{ github.repository }}-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
 jobs:
   create-branch:
     runs-on: ubuntu-latest
@@ -46,6 +50,7 @@ jobs:
           parent-issue: ${{ steps.parent.outputs.parent }}
 
       - name: Switch to feature branch
+        if: steps.branch.outputs.branch != ''
         env:
           BRANCH: ${{ steps.branch.outputs.branch }}
         run: |
@@ -54,16 +59,19 @@ jobs:
           git switch "$BRANCH"
 
       - name: Set up Python
+        if: steps.branch.outputs.branch != ''
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
       - name: Install pre-commit hooks
+        if: steps.branch.outputs.branch != ''
         run: |
           pip install pre-commit
           pre-commit install
 
       - name: Generate specs with Copilot CLI
+        if: steps.branch.outputs.branch != ''
         uses: ./.github/actions/generate-feature-specs
         with:
           issue-number: ${{ github.event.issue.number }}
@@ -75,6 +83,7 @@ jobs:
           gh-token: ${{ github.token }}
 
       - name: Commit specs
+        if: steps.branch.outputs.branch != ''
         uses: stefanzweifel/git-auto-commit-action@v7
         with:
           commit_message: "spec: add feature specs for issue #${{ github.event.issue.number }}"
@@ -82,3 +91,13 @@ jobs:
           file_pattern: specification/features
           commit_user_name: github-actions[bot]
           commit_user_email: github-actions[bot]@users.noreply.github.com
+
+      - name: Reconcile branch with current issue state
+        if: always() && steps.branch.outputs.branch != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          PARENT_ISSUE: ${{ steps.parent.outputs.parent }}
+          BRANCH: ${{ steps.branch.outputs.branch }}
+        run: bash .github/actions/create-feature-branch/reconcile-branch.sh

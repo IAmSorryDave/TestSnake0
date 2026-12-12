@@ -96,8 +96,37 @@ find_children_from_branches() {
   done
 }
 
+get_children_for_deletion() {
+  local issue=$1 api_children branch_output child
+  local -a children=()
+  local -A seen=()
+
+  api_children=$(gh api --paginate "repos/${REPO}/issues/${issue}/sub_issues?per_page=100" --jq '.[].number')
+  branch_output=$(find_children_from_branches "$issue")
+  if [[ -n "$api_children" ]]; then
+    mapfile -t children <<<"$api_children"
+  fi
+  if [[ -n "$branch_output" ]]; then
+    local -a branch_children=()
+    mapfile -t branch_children <<<"$branch_output"
+    children+=("${branch_children[@]}")
+  fi
+
+  for child in "${children[@]}"; do
+    if [[ ! "$child" =~ ^[1-9][0-9]*$ ]]; then
+      echo "::error::Unexpected child issue value '${child}' for #${issue}" >&2
+      return 1
+    fi
+    if [[ -n "${seen[$child]:-}" ]]; then
+      continue
+    fi
+    seen[$child]=1
+    printf '%s\n' "$child"
+  done
+}
+
 delete_issue_branches() {
-  local issue=$1 child branch branch_issue error
+  local issue=$1 reason=${2:-} child branch branch_issue error children_output
   local -a children=()
 
   if [[ -n "${DELETED_ISSUES[$issue]:-}" ]]; then
@@ -105,9 +134,25 @@ delete_issue_branches() {
   fi
   DELETED_ISSUES[$issue]=1
 
-  mapfile -t children < <(find_children_from_branches "$issue")
+  if [[ -n "$reason" ]]; then
+    close_issue "$issue" "$reason"
+  fi
+
+  if [[ -n "$reason" ]]; then
+    children_output=$(get_children_for_deletion "$issue")
+  else
+    children_output=$(find_children_from_branches "$issue")
+  fi
+  if [[ -n "$children_output" ]]; then
+    mapfile -t children <<<"$children_output"
+  fi
   for child in "${children[@]}"; do
-    [[ -n "$child" ]] && delete_issue_branches "$child"
+    [[ -n "$child" ]] || continue
+    if [[ ! "$child" =~ ^[1-9][0-9]*$ ]]; then
+      echo "::error::Unexpected child issue value '${child}' for #${issue}" >&2
+      return 1
+    fi
+    delete_issue_branches "$child" "$reason"
   done
 
   for branch in "${BRANCHES[@]}"; do
@@ -186,7 +231,7 @@ delete_issue_branch() {
 }
 
 close_issue() {
-  local issue=$1 state error
+  local issue=$1 reason=${2:-completed} state error
   state=$(gh api "repos/${REPO}/issues/${issue}" --jq '.state')
   if [[ "$state" == "closed" ]]; then
     return
@@ -198,8 +243,8 @@ close_issue() {
 
   if error=$(gh api -X PATCH "repos/${REPO}/issues/${issue}" \
       -f state=closed \
-      -f state_reason=completed 2>&1 >/dev/null); then
-    echo "Closed sub-issue #${issue} after rolling up its branch"
+      -f "state_reason=${reason}" 2>&1 >/dev/null); then
+    echo "Closed sub-issue #${issue} with reason ${reason}"
   else
     echo "::error::Could not close sub-issue #${issue}" >&2
     echo "$error" >&2
@@ -286,7 +331,7 @@ if [[ "$ISSUE_ACTION" == "deleted" ||
   if [[ "$ISSUE_ACTION" == "closed" ]]; then
     echo "Treating issue #${ISSUE_NUMBER} closed as ${ISSUE_STATE_REASON} like a deletion"
   fi
-  delete_issue_branches "$ISSUE_NUMBER"
+  delete_issue_branches "$ISSUE_NUMBER" "$ISSUE_STATE_REASON"
   exit
 fi
 

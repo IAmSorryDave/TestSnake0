@@ -221,3 +221,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# GitHub Actions shell script libraries
+!.github/scripts/lib/
+!.github/scripts/lib/*.sh

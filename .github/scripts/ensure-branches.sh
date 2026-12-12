@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+SCRIPT_DIR=$(cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+source "$SCRIPT_DIR/lib/log.sh"
+source "$SCRIPT_DIR/lib/retry.sh"
+
 if [[ $# -eq 0 ]]; then
   echo "usage: $0 <branch> [<branch>...]" >&2
   exit 1
@@ -18,22 +22,17 @@ for branch in "$@"; do
 
   echo "Creating branch '$branch' from ${sha:0:7}."
   pushed=0
-  for attempt in 1 2 3; do
-    if git push --no-thin origin "$sha:refs/heads/$branch"; then
-      pushed=1
-      break
-    fi
-    echo "Attempt $attempt for '$branch' failed; retrying..." >&2
-    sleep $((attempt * 5))
+  if retry_command 3 5 git push --no-thin origin "$sha:refs/heads/$branch"; then
+    pushed=1
   done
 
   if [[ $pushed -ne 1 ]]; then
-    echo "::error::Could not create branch '$branch' after 3 attempts." >&2
+    gha_error "Could not create branch '$branch' after 3 attempts."
     failed+=("$branch")
   fi
 done
 
 if [[ ${#failed[@]} -gt 0 ]]; then
-  echo "::error::Failed branches: ${failed[*]}" >&2
+  gha_error "Failed branches: ${failed[*]}"
   exit 1
 fi

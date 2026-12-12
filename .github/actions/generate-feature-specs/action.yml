@@ -37,4 +37,4 @@ runs:
         PARENT_ISSUE: ${{ inputs.parent-issue }}
         REPO: ${{ inputs.repository }}
         GH_TOKEN: ${{ inputs.gh-token }}
-      run: bash "$GITHUB_ACTION_PATH/generate-specs.sh"
+      run: "$GITHUB_WORKSPACE/.github/scripts/generate-specs.sh"

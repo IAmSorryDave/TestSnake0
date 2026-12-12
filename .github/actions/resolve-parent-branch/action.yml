@@ -35,4 +35,4 @@ runs:
         REPO: ${{ inputs.repository }}
         ISSUE_NUMBER: ${{ inputs.issue-number }}
         DEFAULT_BASE: ${{ inputs.default-base }}
-      run: bash "${{ github.action_path }}/resolve-parent-branch.sh"
+      run: "$GITHUB_WORKSPACE/.github/scripts/resolve-parent-branch.sh"

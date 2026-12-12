@@ -30,4 +30,4 @@ runs:
         ISSUE_NUMBER: ${{ inputs.issue-number }}
         ISSUE_ACTION: ${{ inputs.issue-action }}
         ISSUE_STATE_REASON: ${{ inputs.issue-state-reason }}
-      run: bash "${{ github.action_path }}/branch-lifecycle.sh"
+      run: "$GITHUB_WORKSPACE/.github/scripts/branch-lifecycle.sh"

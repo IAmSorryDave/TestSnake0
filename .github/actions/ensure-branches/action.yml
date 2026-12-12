@@ -13,4 +13,4 @@ runs:
       shell: bash
       env:
         BRANCHES: ${{ inputs.branches }}
-      run: bash "${{ github.action_path }}/ensure-branches.sh" $BRANCHES
+      run: "$GITHUB_WORKSPACE/.github/scripts/ensure-branches.sh" $BRANCHES

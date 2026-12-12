@@ -293,6 +293,7 @@ ROOT_BRANCH=$(find_issue_branch "$ROOT_ISSUE")
 if [[ "$ISSUE_NUMBER" == "$ROOT_ISSUE" ]] || feature_header_is_closed "$ROOT_BRANCH"; then
   roll_up_issue "$ROOT_ISSUE"
   merge_branches development "$ROOT_BRANCH"
+  delete_issue_branch "$ROOT_ISSUE"
 else
   HEADER_STATUS=$?
   if [[ "$HEADER_STATUS" -eq 2 ]]; then

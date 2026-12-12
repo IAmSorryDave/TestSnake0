@@ -13,4 +13,6 @@ runs:
       shell: bash
       env:
         BRANCHES: ${{ inputs.branches }}
-      run: "$GITHUB_WORKSPACE/.github/scripts/ensure-branches.sh" $BRANCHES
+      run: |
+        read -r -a branches <<< "$BRANCHES"
+        "$GITHUB_WORKSPACE/.github/scripts/ensure-branches.sh" "${branches[@]}"

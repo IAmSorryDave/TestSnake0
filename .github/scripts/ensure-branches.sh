@@ -24,7 +24,7 @@ for branch in "$@"; do
   pushed=0
   if retry_command 3 5 git push --no-thin origin "$sha:refs/heads/$branch"; then
     pushed=1
-  done
+  fi
 
   if [[ $pushed -ne 1 ]]; then
     gha_error "Could not create branch '$branch' after 3 attempts."

@@ -1,5 +1,5 @@
 name: Apply Feature Branch Lifecycle
-description: Deletes feature branch trees for deleted or not-planned/duplicate issues and rolls up completed issues and their descendants.
+description: Deletes feature branch trees for deleted issues, closes descendant issues with the same reason for not-planned/duplicate closures, and rolls up completed issues and their descendants.
 
 inputs:
   issue-number:

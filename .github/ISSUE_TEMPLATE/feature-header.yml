@@ -1,0 +1,11 @@
+name: Feature Header
+description: Propose a feature and create its feature branch.
+type: Feature
+body:
+  - type: textarea
+    id: feature
+    attributes:
+      label: Feature
+      description: Describe the feature and the outcome it should provide.
+    validations:
+      required: true

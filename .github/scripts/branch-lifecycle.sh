@@ -1,15 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${GH_TOKEN:?GH_TOKEN is not set}"
-: "${REPO:?REPO is not set}"
-: "${ISSUE_NUMBER:?ISSUE_NUMBER is not set}"
-: "${ISSUE_ACTION:?ISSUE_ACTION is not set}"
+SCRIPT_DIR=$(cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+source "$SCRIPT_DIR/lib/log.sh"
+source "$SCRIPT_DIR/lib/validation.sh"
+source "$SCRIPT_DIR/lib/github.sh"
 
-if [[ ! "$ISSUE_NUMBER" =~ ^[1-9][0-9]*$ ]]; then
-  echo "::error::Invalid ISSUE_NUMBER: ${ISSUE_NUMBER}" >&2
-  exit 1
-fi
+require_env GH_TOKEN
+require_env REPO
+require_env ISSUE_NUMBER
+require_env ISSUE_ACTION
+
+require_positive_integer ISSUE_NUMBER "$ISSUE_NUMBER"
 
 if [[ "$ISSUE_ACTION" != "closed" && "$ISSUE_ACTION" != "deleted" ]]; then
   echo "::error::Unsupported issue action: ${ISSUE_ACTION}" >&2
@@ -19,8 +21,7 @@ fi
 ISSUE_STATE_REASON=${ISSUE_STATE_REASON:-}
 
 if [[ "$ISSUE_ACTION" == "closed" ]]; then
-  if issue_status=$(gh api "repos/${REPO}/issues/${ISSUE_NUMBER}" \
-      --jq '[.state, (.state_reason // "")] | @tsv' 2>&1); then
+  if issue_status=$(github_issue_status "$REPO" "$ISSUE_NUMBER" 2>&1); then
     IFS=$'\t' read -r current_state current_reason <<<"$issue_status"
     if [[ "$current_state" == "open" ]]; then
       echo "::notice::Issue #${ISSUE_NUMBER} was reopened before lifecycle processing; skipping stale close event."
@@ -31,8 +32,8 @@ if [[ "$ISSUE_ACTION" == "closed" ]]; then
       exit 1
     fi
     ISSUE_STATE_REASON=$current_reason
-  elif grep -q 'HTTP 404' <<<"$issue_status"; then
-    echo "::notice::Issue #${ISSUE_NUMBER} was deleted before close processing; treating it as deleted."
+  elif github_is_not_found "$issue_status"; then
+    gha_notice "Issue #${ISSUE_NUMBER} was deleted before close processing; treating it as deleted."
     ISSUE_ACTION=deleted
     ISSUE_STATE_REASON=
   else
@@ -158,30 +159,20 @@ delete_issue_branches() {
   for branch in "${BRANCHES[@]}"; do
     branch_issue=$(branch_issue_number "$branch")
     if [[ "$branch_issue" == "$issue" ]]; then
-      if error=$(gh api -X DELETE "repos/${REPO}/git/refs/heads/${branch}" 2>&1 >/dev/null); then
-        echo "Deleted ${branch} for issue #${issue}"
-      elif grep -q 'HTTP 404' <<<"$error"; then
-        echo "::notice::Branch ${branch} was already deleted"
-      else
-        echo "$error" >&2
-        return 1
-      fi
+      github_delete_branch "$REPO" "$branch" "Deleted ${branch} for issue #${issue}" || return 1
     fi
   done
 }
 
 get_parent_issue() {
   local issue=$1 parent error branch
-  if parent=$(gh api "repos/${REPO}/issues/${issue}/parent" --jq '.number' 2>&1); then
-    if [[ ! "$parent" =~ ^[1-9][0-9]*$ ]]; then
-      echo "::error::Unexpected parent issue value '${parent}' for #${issue}" >&2
-      return 1
-    fi
+  if parent=$(github_issue_parent "$REPO" "$issue" 2>&1); then
+    require_positive_integer "PARENT_ISSUE for #${issue}" "$parent" || return 1
     printf '%s' "$parent"
     return
   fi
   error=$parent
-  if grep -q 'HTTP 404' <<<"$error"; then
+  if github_is_not_found "$error"; then
     branch=$(find_issue_branch "$issue")
     parent=$(branch_parent_number "$branch")
     if [[ -n "$parent" ]]; then
@@ -220,19 +211,12 @@ merge_branches() {
 delete_issue_branch() {
   local issue=$1 branch error
   branch=$(find_issue_branch "$issue")
-  if error=$(gh api -X DELETE "repos/${REPO}/git/refs/heads/${branch}" 2>&1 >/dev/null); then
-    echo "Deleted ${branch} after rolling up issue #${issue}"
-  elif grep -q 'HTTP 404' <<<"$error"; then
-    echo "::notice::Branch ${branch} was already deleted"
-  else
-    echo "$error" >&2
-    return 1
-  fi
+  github_delete_branch "$REPO" "$branch" "Deleted ${branch} after rolling up issue #${issue}"
 }
 
 close_issue() {
   local issue=$1 reason=${2:-completed} state error
-  state=$(gh api "repos/${REPO}/issues/${issue}" --jq '.state')
+  state=$(github_issue_state "$REPO" "$issue")
   if [[ "$state" == "closed" ]]; then
     return
   fi
@@ -282,7 +266,7 @@ roll_up_issue() {
         return "$branch_status"
       fi
       local child_state
-      child_state=$(gh api "repos/${REPO}/issues/${child}" --jq '.state')
+      child_state=$(github_issue_state "$REPO" "$child")
       if [[ "$child_state" == "closed" ]]; then
         echo "::notice::Skipping closed sub-issue #${child}; its feature branch was already rolled up and deleted"
         continue
@@ -308,8 +292,8 @@ feature_header_is_closed() {
     fi
   else
     error=$content
-    if grep -q 'HTTP 404' <<<"$error"; then
-      echo "::notice::Feature header not found for ${root_branch}; skipping merge into development"
+    if github_is_not_found "$error"; then
+      gha_notice "Feature header not found for ${root_branch}; skipping merge into development"
       return 1
     fi
     echo "$error" >&2
@@ -343,7 +327,7 @@ else
   if [[ "$BRANCH_STATUS" -ne 1 ]]; then
     exit "$BRANCH_STATUS"
   fi
-  ISSUE_STATE=$(gh api "repos/${REPO}/issues/${ISSUE_NUMBER}" --jq '.state')
+  ISSUE_STATE=$(github_issue_state "$REPO" "$ISSUE_NUMBER")
   if [[ "$ISSUE_STATE" == "closed" ]]; then
     echo "::notice::Issue #${ISSUE_NUMBER} is closed and its feature branch was already rolled up"
     exit 0

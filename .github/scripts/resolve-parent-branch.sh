@@ -1,8 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${GH_TOKEN:?GH_TOKEN is not set}"
-: "${REPO:?REPO is not set}" "${ISSUE_NUMBER:?ISSUE_NUMBER is not set}" "${GITHUB_OUTPUT:?GITHUB_OUTPUT is not set}"
+SCRIPT_DIR=$(cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+source "$SCRIPT_DIR/lib/log.sh"
+source "$SCRIPT_DIR/lib/validation.sh"
+source "$SCRIPT_DIR/lib/github.sh"
+
+require_env GH_TOKEN
+require_env REPO
+require_env ISSUE_NUMBER
+require_env GITHUB_OUTPUT
 DEFAULT_BASE="${DEFAULT_BASE:-development}"
 
 ERR_FILE="$(mktemp)"
@@ -14,11 +21,11 @@ trap 'rm -f "$ERR_FILE"' EXIT
 find_parent() {
   local attempt candidate
   for attempt in 1 2 3 4 5; do
-    if candidate="$(gh api "repos/${REPO}/issues/${ISSUE_NUMBER}/parent" --jq '.number' 2>"$ERR_FILE")"; then
+    if candidate="$(github_issue_parent "$REPO" "$ISSUE_NUMBER" 2>"$ERR_FILE")"; then
       printf '%s' "$candidate"
       return 0
     fi
-    if grep -q 'HTTP 404' "$ERR_FILE"; then
+    if github_is_not_found "$(cat "$ERR_FILE")"; then
       sleep 5
       continue
     fi
@@ -32,10 +39,7 @@ PARENT="$(find_parent)"
 BASE="$DEFAULT_BASE"
 
 if [[ -n "$PARENT" ]]; then
-  if ! [[ "$PARENT" =~ ^[0-9]+$ ]]; then
-    echo "::error::Unexpected parent value '${PARENT}'"
-    exit 1
-  fi
+  require_positive_integer PARENT "$PARENT"
 
   # The trailing hyphen keeps #12 from matching #120.
     # Branch convention: feature/issue-<number>-<slug>
@@ -44,15 +48,13 @@ if [[ -n "$PARENT" ]]; then
 
 
   if [[ -z "$REF" ]]; then
-    echo "::error::Parent #${PARENT} has no feature branch yet"
+    gha_error "Parent #${PARENT} has no feature branch yet"
     exit 1
   fi
   BASE="${REF#refs/heads/}"
 fi
 
-{
-  echo "parent=${PARENT}"
-  echo "base=${BASE}"
-} >> "$GITHUB_OUTPUT"
+github_output_set parent "$PARENT"
+github_output_set base "$BASE"
 
 echo "Parent: ${PARENT:-none}; base branch: ${BASE}"

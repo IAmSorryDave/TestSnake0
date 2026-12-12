@@ -1,35 +1,23 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${GH_TOKEN:?GH_TOKEN is required}"
-: "${REPO:?REPO is required}"
-: "${ISSUE_NUMBER:?ISSUE_NUMBER is required}"
-: "${BRANCH:?BRANCH is required}"
+SCRIPT_DIR=$(cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+source "$SCRIPT_DIR/lib/log.sh"
+source "$SCRIPT_DIR/lib/validation.sh"
+source "$SCRIPT_DIR/lib/github.sh"
+
+require_env GH_TOKEN
+require_env REPO
+require_env ISSUE_NUMBER
+require_env BRANCH
+require_positive_integer ISSUE_NUMBER "$ISSUE_NUMBER"
 
 branch_exists() {
-  local response
-  if response=$(gh api "repos/${REPO}/git/ref/heads/${BRANCH}" 2>&1); then
-    return 0
-  fi
-
-  if grep -q 'HTTP 404' <<<"$response"; then
-    return 1
-  fi
-  echo "$response" >&2
-  return 2
+  github_branch_exists "$REPO" "$BRANCH"
 }
 
 issue_status() {
-  local issue=$1 response
-  if response=$(gh api "repos/${REPO}/issues/${issue}" \
-      --jq '[.state, (.state_reason // "")] | @tsv' 2>&1); then
-    printf '%s' "$response"
-  elif grep -q 'HTTP 404' <<<"$response"; then
-    printf 'deleted\t'
-  else
-    echo "$response" >&2
-    return 2
-  fi
+  github_issue_status "$REPO" "$1"
 }
 
 should_delete_branch() {
@@ -45,7 +33,7 @@ should_delete_branch() {
 
   if [[ "$state" == "closed" && "$reason" == "completed" ]]; then
     if branch_exists; then
-      echo "::error::Issue #${issue} closed while branch generation was running; branch retained for lifecycle processing." >&2
+      gha_error "Issue #${issue} closed while branch generation was running; branch retained for lifecycle processing."
       return 2
     else
       status=$?
@@ -56,15 +44,8 @@ should_delete_branch() {
 }
 
 delete_branch() {
-  local error
-  if error=$(gh api -X DELETE "repos/${REPO}/git/refs/heads/${BRANCH}" 2>&1 >/dev/null); then
-    echo "Deleted ${BRANCH} after issue state changed during branch generation"
-  elif grep -q 'HTTP 404' <<<"$error"; then
-    echo "::notice::Branch ${BRANCH} was already deleted"
-  else
-    echo "$error" >&2
-    return 1
-  fi
+  github_delete_branch "$REPO" "$BRANCH" \
+    "Deleted ${BRANCH} after issue state changed during branch generation"
 }
 
 if should_delete_branch "$ISSUE_NUMBER"; then

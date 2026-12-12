@@ -1,8 +1,17 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-: "${GH_TOKEN:?GH_TOKEN is not set. Pass github.token as the gh-token input.}"
-: "${ISSUE_NUMBER:?}" "${ISSUE_TITLE:?}" "${BRANCH:?}" "${REPO:?}"
+SCRIPT_DIR=$(cd -- "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+source "$SCRIPT_DIR/lib/log.sh"
+source "$SCRIPT_DIR/lib/validation.sh"
+source "$SCRIPT_DIR/lib/github.sh"
+source "$SCRIPT_DIR/lib/slugify.sh"
+
+require_env GH_TOKEN
+require_env ISSUE_NUMBER
+require_env ISSUE_TITLE
+require_env BRANCH
+require_env REPO
 ISSUE_BODY="${ISSUE_BODY:-}"
 
 if [[ "$BRANCH" != feature/* ]]; then
@@ -10,33 +19,28 @@ if [[ "$BRANCH" != feature/* ]]; then
   exit 1
 fi
 
-source "$(dirname "${BASH_SOURCE[0]}")/lib/slugify.sh"
 
 WORK="${RUNNER_TEMP:?}/copilot"
 mkdir -p "$WORK"
 printf '# %s\n\n%s\n' "$ISSUE_TITLE" "$ISSUE_BODY" > "$WORK/issue.md"
 
 PARENT="${PARENT_ISSUE:-}"
-if [[ -n "$PARENT" && ! "$PARENT" =~ ^[0-9]+$ ]]; then
-  echo "::error::Unexpected parent issue value '${PARENT}'"
-  exit 1
+if [[ -n "$PARENT" ]]; then
+  require_positive_integer PARENT "$PARENT"
 fi
 
 if [[ -n "$PARENT" ]]; then
   AGENT="module-spec"
   ROOT_ISSUE="$PARENT"
   while true; do
-    if NEXT_PARENT="$(gh api "repos/${REPO}/issues/${ROOT_ISSUE}/parent" --jq '.number' 2>"$WORK/parent-error.txt")"; then
-      if [[ ! "$NEXT_PARENT" =~ ^[0-9]+$ ]]; then
-        echo "::error::Unexpected parent issue value '${NEXT_PARENT}' for #${ROOT_ISSUE}"
-        exit 1
-      fi
+    if NEXT_PARENT="$(github_issue_parent "$REPO" "$ROOT_ISSUE" 2>"$WORK/parent-error.txt")"; then
+      require_positive_integer "PARENT_ISSUE for #${ROOT_ISSUE}" "$NEXT_PARENT"
       if [[ "$NEXT_PARENT" == "$ROOT_ISSUE" ]]; then
         echo "::error::Issue #${ROOT_ISSUE} cannot be its own parent"
         exit 1
       fi
       ROOT_ISSUE="$NEXT_PARENT"
-    elif grep -q 'HTTP 404' "$WORK/parent-error.txt"; then
+    elif github_is_not_found "$(cat "$WORK/parent-error.txt")"; then
       break
     else
       cat "$WORK/parent-error.txt" >&2

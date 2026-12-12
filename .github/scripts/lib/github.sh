@@ -30,6 +30,19 @@ github_issue_parent() {
   gh api "repos/$1/issues/$2/parent" --jq '.number'
 }
 
+github_issue_type() {
+  gh api "repos/$1/issues/$2" --jq '.type.name // ""'
+}
+
+github_set_issue_type() {
+  local repo=$1 issue=$2 issue_type=$3 error
+  if error=$(gh issue edit "$issue" --repo "$repo" --type "$issue_type" 2>&1 >/dev/null); then
+    return 0
+  fi
+  printf '%s\n' "$error" >&2
+  return 1
+}
+
 github_branch_exists() {
   local repo=$1 branch=$2 response
   if response=$(gh api "repos/${repo}/git/ref/heads/${branch}" 2>&1); then
